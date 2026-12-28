@@ -135,12 +135,36 @@ function auth(a,b,c,d){
   return lines([...t].map(([k,v])=>k+' — '+({v:'Version',p:'Policy for failed messages',sp:'Subdomain policy',rua:'Aggregate reports',ruf:'Failure reports',pct:'Percentage',ri:'Report interval in seconds',fo:'Failure reporting options',adkim:'DKIM alignment',aspf:'SPF alignment',rf:'Report format'})[k]?.toString()+' · '+({s:'strict',r:'relaxed',none:'monitor only'}[v]||v))).replaceAll('undefined ·','Other tag ·')
  }
  case 22:{
-  check(!/<!DOCTYPE/i.test(a),'Use plain XML without a document type.');
-  const doc=new DOMParser().parseFromString(a,'application/xml'),rows=[...doc.querySelectorAll('feedback > record > row')];
-  check(rows.length&&!doc.querySelector('parsererror'),'Choose an uncompressed DMARC aggregate XML report.');
+  // Read only the plain fields needed for an aggregate report. Never build a DOM from a report.
+  const stack=[],rows=[];
+  let row=null;
+  const xml=a.replace(/^\s*<\?xml[^?]*\?>/i,'').replace(/<!--[\s\S]*?-->/g,'');
+  const error='Choose a plain DMARC aggregate XML report without declarations or extensions.';
+  check(xml.length<5000000 && !/<[!?]/.test(xml),error);
+  for(const [part] of xml.matchAll(/<[^<>]*>|[^<]+|</g)){
+   if(!part.startsWith('<')){
+    const field=stack.at(-1);
+    if(row && ['count','source_ip','dkim','spf','disposition'].includes(field)){
+     if(['dkim','spf','disposition'].includes(field) && stack.at(-2)!=='policy_evaluated')continue;
+     row[field]=part.trim();
+    }
+    continue;
+   }
+   const tag=part.match(/^<(\/?)([\w:.-]+)(?:\s[^<>]*)?>$/);
+   check(tag && stack.length<80,error);
+   const name=tag[2];
+   if(tag[1]){
+    check(name===stack.pop(),error);
+    if(name==='row' && row){rows.push(row);row=null}
+   }else if(!part.endsWith('/>')){
+    stack.push(name);
+    if(stack.join('/')==='feedback/record/row')row=Object.create(null);
+   }
+  }
+  check(rows.length && !stack.length,error);
   let total=0,pass=0;
   const result=rows.map(row=>{
-   const get=k=>row.querySelector(k)?.textContent.trim()||'unknown',n=number(get('count')),dk=get('policy_evaluated > dkim'),sp=get('policy_evaluated > spf');
+   const get=k=>row[k]||'unknown',n=number(get('count')),dk=get('dkim'),sp=get('spf');
    total+=n;if([dk,sp].includes('pass'))pass+=n;
    return [get('source_ip'),n+' messages','DKIM '+dk,'SPF '+sp,get('disposition')].join(' · ')
   });
@@ -229,22 +253,40 @@ function compose(a,b,c,d,e){
   return lines([a,b,c])
  }
  case 43:{
-  const t=document.createElement('template');t.innerHTML=a;
-  t.content.querySelectorAll('script,style,head,title,iframe,object,svg,noscript,[hidden]').forEach(x=>x.remove());
-  for(const el of t.content.querySelectorAll('a,br,p,div,tr,td,li,h1,h2,h3,h4,h5,h6,hr,img')){
-   if(el.localName==='a'){const href=el.getAttribute('href');if(/^(https?:|mailto:)/i.test(href))el.append(' ('+href+')')}
-   else if(el.localName==='img')el.replaceWith(el.alt||'');
-   else if(el.localName==='td')el.after(' ');
-   else{el.before('\n');if(el.localName==='li')el.prepend('• ');el.after('\n')}
+  // Convert to plain text without instantiating elements, fetching resources or evaluating markup.
+  check(a.length<2000000,'Choose a smaller HTML fragment.');
+  const output=[],skip=[],links=[];
+  const attribute=(tag,key)=>{
+   const match=tag.match(new RegExp('\\s'+key+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i'));
+   return match?(match[1]??match[2]??match[3]):'';
+  };
+  for(const [part] of a.matchAll(/<!--[\s\S]*?-->|<[^<>]*>|[^<]+|</g)){
+   const tag=part.match(/^<\s*(\/?)\s*([a-z0-9]+)/i);
+   if(!tag){if(!skip.length&&!part.startsWith('<!'))output.push(part);continue}
+   const name=tag[2].toLowerCase();
+   if(skip.length){if(tag[1]&&skip.at(-1)===name)skip.pop();continue}
+   if(!tag[1] && !/^(?:img|br|hr|input|meta|link)$/.test(name) &&
+      (/^(?:script|style|head|title|iframe|object|svg|noscript)$/.test(name)||/\shidden\b/i.test(part))){
+    if(!part.endsWith('/>'))skip.push(name);
+    continue;
+   }
+   if(name==='a'){
+    if(!tag[1])links.push(attribute(part,'href'));
+    else{const url=links.pop();if(url&&/^(?:https?:|mailto:)/i.test(url))output.push(' ('+url+')')}
+   }else if(name==='img')output.push(attribute(part,'alt'));
+   else if(name==='td')output.push(' ');
+   else if(/^(?:br|p|div|tr|li|h[1-6]|hr)$/.test(name))output.push(name==='li'&&!tag[1]?'\n• ':'\n');
   }
-  return t.content.textContent.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n\n').trim()
+  const entities={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
+  return output.join('').replace(/&(amp|lt|gt|quot|apos|nbsp);/g,(_,k)=>entities[k])
+   .replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n\n').trim()
  }
  case 44:{
   let size=new TextEncoder().encode(a).length,n=4*Math.ceil(number(b)/3),extra=n+2*Math.ceil(n/76);
   return lines(['Source '+size+' bytes','Encoded attachments ≈ '+extra+' bytes','Estimated total '+(size+extra)+' bytes before MIME headers',size>=100*1024?'Large source. Some clients may clip the message.':'Clipping depends on the client and final markup.'])
  }
  case 45:{
-  const recipients=x=>tokens(x).map(email).map(v=>encodeURIComponent(v).replace('%40','@')).join(',');
+  const recipients=x=>tokens(x).map(email).map(v=>encodeURIComponent(v).replaceAll('%40','@')).join(',');
   const params=[['cc',b],['bcc',c],['subject',d],['body',e]].filter(x=>x[1]).map(([k,v])=>k+'='+(k.endsWith('cc')?recipients(v):encodeURIComponent(v.replace(/\n/g,'\r\n'))));
   return 'mailto:'+recipients(a)+(params.length?'?'+params.join('&'):'')
  }
@@ -280,3 +322,4 @@ $('#save').onclick=()=>{
  link.download=location.pathname.split('/').at(-2)+(csv?'.csv':'.txt');link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 };
 })();
+
