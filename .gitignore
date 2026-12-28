@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.log
+*.sqlite*
+*.zip
+*.tar.gz
+/vendor/
+/dist/
+.DS_Store
+.forge-task.json
+__pycache__/
+
+.ea-php-cli.cache
