@@ -1,0 +1,16 @@
+.editorial-library [hidden],#utility [hidden]{display:none!important}
+.mf-filters,.mf-actions{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.mf-filters label{flex:1 1 14rem;min-width:0}
+.mf-filters select,#utility select{width:100%;padding:.75rem;background:#111928;color:#fff;border:1px solid #586479;border-radius:.65rem;font:inherit}
+#utility label,.mf-filters label{display:grid;gap:.5rem;margin-bottom:1rem}
+#utility input,#utility textarea,#utility select,.mf-filters input{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+#utility textarea{font: .95rem/1.55 monospace;resize:vertical}
+#utility,#results,#tool-result,.editorial-card{overflow-wrap:anywhere;min-width:0}
+#tool-result code{white-space:pre-wrap}
+#preview{overflow:auto}
+.inbox{padding:1rem;border-radius:.8rem;background:#f4f7fc;color:#192333;margin-bottom:1rem;box-sizing:border-box}
+.inbox div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.inbox div:first-child,.inbox div:last-child{color:#56647a;font-size:.9rem}
+.inbox div:nth-child(2),.inbox div:nth-child(3){font-weight:700}
+.mf-actions button{margin:0}
+@media(max-width:540px){.mf-filters label{flex-basis:100%}.mf-actions{gap:.45rem}}
