@@ -138,10 +138,11 @@ function auth(a,b,c,d){
   // Read only the plain fields needed for an aggregate report. Never build a DOM from a report.
   const stack=[],rows=[];
   let row=null;
-  const xml=a.replace(/^\s*<\?xml[^?]*\?>/i,'').replace(/<!--[\s\S]*?-->/g,'');
+  const xml=a;
   const error='Choose a plain DMARC aggregate XML report without declarations or extensions.';
-  check(xml.length<5000000 && !/<[!?]/.test(xml),error);
-  for(const [part] of xml.matchAll(/<[^<>]*>|[^<]+|</g)){
+  check(xml.length<5000000,error);
+  for(const [part] of xml.matchAll(/<\?xml\s[^?]*\?>|<!--[\s\S]*?-->|<[^<>]*>|[^<]+|</g)){
+   if(part.startsWith('<!--')||part.startsWith('<?xml '))continue;
    if(!part.startsWith('<')){
     const field=stack.at(-1);
     if(row && ['count','source_ip','dkim','spf','disposition'].includes(field)){
