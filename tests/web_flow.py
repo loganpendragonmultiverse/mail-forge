@@ -61,6 +61,23 @@ try:
     assert json.loads(fetch('/validate/preview/',form))['balance']==8
     subprocess.run(['php','ops/operator.php','simple','1','5'],check=True)
     assert json.loads(fetch('/validate/preview/',form))['balance']==13
+    fetch('/suppression/',dict(_csrf=csrf,address='BROKEN@@example.org',reason='Opt out',source='Operator'),303)
+    assert len(fetch('/jobs/1/download/').strip().splitlines())==2
+    assert 'Opt out' in fetch('/jobs/1/review/')
+    receipt=fetch('/jobs/1/review/?receipt=1')
+    assert '@' not in receipt and json.loads(receipt)['counts']['Suppressed']==1
+    form.update(job_request_token=secrets.token_hex(20))
+    summary=json.loads(fetch('/validate/preview/',form))
+    assert summary['unique']==1 and summary['changes']['newlyExcluded']==1
+    assert summary['changes']['excludedRows']==2 and summary['changes']['unchanged']==1
+    rev=re.search('name="restore" value="([^"]+)"',fetch('/suppression/'))[1]
+    restore=dict(_csrf=csrf,address='broken@@example.org',restore=rev)
+    fetch('/suppression/',restore,303)
+    assert len(fetch('/jobs/1/download/').strip().splitlines())==2
+    fetch('/suppression/',dict(restore,reviewed='yes'),303)
+    fetch('/jobs/',form,303)
+    assert json.loads(fetch('/validate/preview/',form))['balance']==13
+    assert len(fetch('/jobs/1/download/').strip().splitlines())==3
     fetch('/jobs/1/delete/',{'_csrf':csrf},303)
     fetch('/jobs/1/download/',status=404)
     for job in ['worker','cleanup']:

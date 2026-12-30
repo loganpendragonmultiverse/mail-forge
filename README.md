@@ -54,3 +54,20 @@ Account and report data stays on your server by default. DNS queries can reveal 
 ## Maintenance and license
 
 This is a community release with no scheduled feature cadence. See [support](SUPPORT.md), [contributing](CONTRIBUTING.md), [testing](TESTING.md) and the [changelog](CHANGELOG.md). Released under the [MIT License](LICENSE). Keep the third-party notices embedded in public/assets/extras.js when redistributing.
+
+## Suppression and export review
+
+Existing installations must back up MariaDB and apply only the new migration
+`migrations/005_list_suppressions.sql` before updating the application.
+In **Check emails**, open **Manage suppressed addresses**. Record the source and
+reason. Rules persist in this account until explicitly restored or the account
+is deleted. They suppress exact case-insensitive addresses on bulk import and
+all CSV downloads, including historical jobs. Single checks are independent.
+
+Preview compares against your latest retained import. Changes refer to duplicate
+counts for matching addresses. Different addresses appear as additions or removals.
+Remember a column on this device to reuse it after previewing a matching layout.
+Only a layout hash and the column selection are saved locally. Check the mapping
+on shared devices. A job's **Review export decisions** shows inclusion, filters,
+duplicates and suppression reasons. Download an address-free JSON count receipt
+for that review. Downloads always check current rules.

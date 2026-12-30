@@ -4,6 +4,7 @@ declare(strict_types=1);
 const MF_ROOT = __DIR__ . '/..';
 const MF_VERSION = '2.1.0';
 require_once __DIR__.'/list_review.php';
+require_once __DIR__.'/audience.php';
 const MF_LEGAL_VERSION = '2026-08-25';
 const MF_REMEMBER_COOKIE = 'mailforge_remember';
 const MF_REMEMBER_SECONDS = 2592000;
@@ -237,7 +238,7 @@ function mf_create_job(array $user): never {
     $source=isset($_POST['pasted_emails'])?'paste':'upload';
     try{
         if(($_POST['mf_confirm']??'')!=='yes'||isset($_POST['mf_review']))throw new InvalidArgumentException('Preview the list and confirm its credit cost before submitting.');
-        $plan=mf_list_plan($user);
+        $plan=mf_import_plan($user);
         mf_list_receipt($plan,$token,false);
         if(!mf_consume_job_request_token($token))mf_redirect('/dashboard/');
     }catch(InvalidArgumentException|RuntimeException $e){
@@ -251,7 +252,14 @@ function mf_create_job(array $user): never {
     if($tier==='full'&&!mf_full_verification_enabled()){mf_flash('error','Advanced Check is temporarily unavailable. No credits used.');mf_redirect('/validate/#advanced-check-tab');}
     if($unique<1||$balance<$unique){mf_flash('error','Review the list and your balance. No credits used.');mf_redirect('/validate/#'.$source);}
     $db=mf_db();$db->beginTransaction();
-    try{$spend=$db->prepare('UPDATE users SET '.$column.'='.$column.'-? WHERE id=? AND '.$column.'=? AND '.$column.'>=?');$spend->execute([$unique,$user['id'],$balance,$unique]);if($spend->rowCount()!==1){$db->rollBack();mf_flash('error','Your credit balance changed. Review the current balance and try again.');mf_redirect('/pricing/');}$db->prepare('INSERT INTO jobs(user_id,name,verification_tier,total_rows,source_rows,duplicate_rows,status,expires_at) VALUES(?,?,?,?,?, ?,"queued",DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY))')->execute([$user['id'],mb_substr($name,0,190),$tier,$unique,$sourceRows,$duplicates]);$job=(int)$db->lastInsertId();$s=$db->prepare('INSERT INTO job_items(job_id,original_email,duplicate_count,status) VALUES(?,?,?,"queued")');foreach($counts as$key=>$count)$s->execute([$job,$display[$key],$count]);if($tier==='full')$db->prepare('INSERT INTO verification_credit_ledger(user_id,amount,kind,reference_type,reference_id,description) VALUES(?, ?,"usage","job",?,?)')->execute([$user['id'],-$unique,$job,'Bulk Advanced Check job']);else$db->prepare('INSERT INTO credit_ledger(user_id,amount,kind,reference_type,reference_id,description) VALUES(?, ?,"usage","job",?,?)')->execute([$user['id'],-$unique,$job,'Bulk Simple Check job']);$db->commit();}
+    try{
+        $db->prepare('SELECT id FROM users WHERE id=? FOR UPDATE')->execute([$user['id']]);
+        if (array_intersect_key($counts,mf_exclusions((int)$user['id']))) {
+            $db->rollBack();
+            mf_flash('error','Suppression rules changed. Preview again. No credits used.');
+            mf_redirect('/validate/');
+        }
+        $spend=$db->prepare('UPDATE users SET '.$column.'='.$column.'-? WHERE id=? AND '.$column.'=? AND '.$column.'>=?');$spend->execute([$unique,$user['id'],$balance,$unique]);if($spend->rowCount()!==1){$db->rollBack();mf_flash('error','Your credit balance changed. Review the current balance and try again.');mf_redirect('/pricing/');}$db->prepare('INSERT INTO jobs(user_id,name,verification_tier,total_rows,source_rows,duplicate_rows,status,expires_at) VALUES(?,?,?,?,?, ?,"queued",DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 DAY))')->execute([$user['id'],mb_substr($name,0,190),$tier,$unique,$sourceRows,$duplicates]);$job=(int)$db->lastInsertId();$s=$db->prepare('INSERT INTO job_items(job_id,original_email,duplicate_count,status) VALUES(?,?,?,"queued")');foreach($counts as$key=>$count)$s->execute([$job,$display[$key],$count]);if($tier==='full')$db->prepare('INSERT INTO verification_credit_ledger(user_id,amount,kind,reference_type,reference_id,description) VALUES(?, ?,"usage","job",?,?)')->execute([$user['id'],-$unique,$job,'Bulk Advanced Check job']);else$db->prepare('INSERT INTO credit_ledger(user_id,amount,kind,reference_type,reference_id,description) VALUES(?, ?,"usage","job",?,?)')->execute([$user['id'],-$unique,$job,'Bulk Simple Check job']);$db->commit();}
     catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
     mf_audit('job.created',(int)$user['id'],['job_id'=>$job,'tier'=>$tier,'source'=>$hasPaste?'paste':'file','source_rows'=>$sourceRows,'unique_rows'=>$unique,'duplicates'=>$duplicates,'email_column'=>$selection]);
     $finishedNow=$tier==='hygiene'&&$unique<=100&&mf_process_small_hygiene_job($job);$duplicateNote=$duplicates>0?number_format($duplicates).' duplicate '.($duplicates===1?'address was':'addresses were').' removed.':'No duplicate addresses were found.';
@@ -284,7 +292,9 @@ function mf_download_job(array $user, int $id, mixed $filter = 'all'): never {
     header('Cache-Control: no-store');
     $out = fopen('php://output', 'w');
     fputcsv($out, ['original_email','normalized_email','status','verification_tier','mailbox_status','catch_all','mailbox_subresult','duplicate_count','provider_type','plus_alias','spf','dmarc','suggested_domain','reason_codes','checked_at']);
+    $rules=mf_exclusions((int)$user['id']);
     while ($row = $statement->fetch()) {
+        if (mf_export_decision($row,$rules,$filter)!=='Included') continue;
         $details = json_decode((string)($row['details'] ?? '{}'), true) ?: [];
         // Keep formula-like cells inert when an export is opened in a spreadsheet.
         $cells = [
@@ -305,7 +315,7 @@ function mf_download_job(array $user, int $id, mixed $filter = 'all'): never {
 
 function mf_delete_job(array $user,int $id): never { mf_db()->prepare('DELETE FROM jobs WHERE id=? AND user_id=?')->execute([$id,$user['id']]); mf_audit('job.deleted',(int)$user['id'],['job_id'=>$id]); mf_flash('success','Job and results deleted.'); mf_redirect('/validate/#bulk-history'); }
 
-function mf_delete_account(array $user): never { $db=mf_db();$db->beginTransaction();try{$db->prepare('DELETE FROM notifications WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM webhook_deliveries WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM account_rules WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM user_settings WHERE user_id=?')->execute([$user['id']]);$db->prepare('UPDATE users SET email=CONCAT("deleted+",id,"@invalid.local"),name="Deleted user",password_hash="!",status="deleted",deleted_at=UTC_TIMESTAMP() WHERE id=?')->execute([$user['id']]);$db->prepare('DELETE FROM jobs WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM validation_results WHERE user_id=?')->execute([$user['id']]);$db->commit();}catch(Throwable $e){$db->rollBack();throw $e;}mf_logout();mf_redirect('/'); }
+function mf_delete_account(array $user): never { $db=mf_db();$db->beginTransaction();try{$db->prepare('DELETE FROM notifications WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM webhook_deliveries WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM list_suppressions WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM account_rules WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM user_settings WHERE user_id=?')->execute([$user['id']]);$db->prepare('UPDATE users SET email=CONCAT("deleted+",id,"@invalid.local"),name="Deleted user",password_hash="!",status="deleted",deleted_at=UTC_TIMESTAMP() WHERE id=?')->execute([$user['id']]);$db->prepare('DELETE FROM jobs WHERE user_id=?')->execute([$user['id']]);$db->prepare('DELETE FROM validation_results WHERE user_id=?')->execute([$user['id']]);$db->commit();}catch(Throwable $e){$db->rollBack();throw $e;}mf_logout();mf_redirect('/'); }
 
 function mf_start_checkout(array $user): never {
     $pack=(string)($_POST['pack']??'');$packs=mf_packs();if(!isset($packs[$pack])){mf_flash('error','Choose a current credit pack to continue.');mf_redirect('/pricing/');}
