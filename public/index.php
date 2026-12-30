@@ -18,6 +18,9 @@ mf_session_start();
 $path = mf_path();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+if ($path === '/suppression/') mf_manage_exclusions(mf_require_user());
+if (preg_match('#^/jobs/(\d+)/review/$#',$path,$m)) mf_export_review(mf_require_user(),(int)$m[1]);
+
 if ($path === '/health/') {
     mf_json(['ok' => true, 'service' => 'mailforge', 'version' => MF_VERSION, 'full_verification' => mf_full_verification_enabled()]);
 }
@@ -59,9 +62,9 @@ if ($path === '/validate/preview/' && $method === 'POST') {
     $user=mf_require_user();
     mf_verify_csrf();
     try {
-        $plan=mf_list_plan($user);
+        $plan=mf_import_plan($user);
         if($plan['tier']==='full'&&!mf_full_verification_enabled())throw new InvalidArgumentException('Advanced checks are temporarily unavailable. No credits used.');
-        mf_json(mf_list_receipt($plan,(string)($_POST['job_request_token']??''),true));
+        mf_json(mf_list_receipt($plan,(string)($_POST['job_request_token']??''),true)+['changes'=>$plan['changes']]);
     } catch (InvalidArgumentException|RuntimeException $e) {
         mf_json(['error'=>$e->getMessage()],422);
     }

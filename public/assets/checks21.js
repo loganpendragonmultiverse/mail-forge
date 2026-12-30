@@ -146,6 +146,25 @@ for (const form of document.querySelectorAll('form[action="/jobs/"]')){
    report.replaceChildren();
    const write=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;report.append(el)};
    write('strong',plan.scanned.toLocaleString()+(plan.scanned===1?' entry · ':' entries · ')+plan.blank+' blank · '+plan.ignored+' without @ (including headers) · '+plan.duplicates+(plan.duplicates===1?' duplicate':' duplicates'));
+   if(plan.changes){
+    const c=plan.changes;
+    write('p',(c.previousJob?'Compared with job #'+c.previousJob:'First available list')+' · '+c.added+' added · '+c.removed+' absent · '+c.changed+' with changed duplicate counts · '+c.unchanged+' unchanged.');
+    write('p',c.suppressed+' excluded by suppression rules ('+c.newlyExcluded+' previously included). No credits for those addresses.');
+    for(const [reason,count] of Object.entries(c.reasons))write('p',reason+' · '+count);
+   }
+   if(select && Object.keys(plan.labels).length>1 && crypto.subtle){
+    const key='mf-mapping-v1:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([plan.kind,plan.labels]))))).join('.');
+    if(run!==revision)return;
+    const button=(title,action)=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.addEventListener('click',action);report.append(b)};
+    try{
+     const saved=localStorage.getItem(key);
+     if(saved!==null && Object.hasOwn(plan.labels,saved)){
+      button('Use saved column '+plan.labels[saved],()=>{select.value=saved;reset();form.requestSubmit()});
+      button('Forget saved mapping',()=>{localStorage.removeItem(key);reset()});
+     }
+     button('Remember selected column on this device',()=>{localStorage.setItem(key,select.value);write('p','Mapping saved for matching column layouts.')});
+    }catch{write('p','Column saving unavailable in this browser.')}
+   }
    write('p',plan.unique.toLocaleString()+(plan.unique===1?' unique address × 1 ':' unique addresses × 1 ')+label+' credit. '+(remaining>=0?'Balance '+plan.balance.toLocaleString()+' → '+remaining.toLocaleString():'Short by '+(-remaining).toLocaleString()+(remaining===-1?' credit.':' credits.')));
    if(!plan.unique)write('p','No addresses found. Choose another column or check the list.');
    else if(remaining<0)write('p','Choose a smaller list or buy credits before submitting.');

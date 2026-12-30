@@ -1,0 +1,10 @@
+CREATE TABLE list_suppressions (
+ user_id BIGINT UNSIGNED NOT NULL,
+ address VARCHAR(320) COLLATE utf8mb4_bin NOT NULL,
+ reason VARCHAR(160) NOT NULL,
+ source VARCHAR(80) NOT NULL,
+ revision CHAR(32) NOT NULL,
+ changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (user_id,address),
+ CONSTRAINT fk_list_suppressions_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
