@@ -13,3 +13,7 @@ The public front controller dispatches routes. src/bootstrap.php manages session
 ## Releasing
 
 Check VERSION, MF_VERSION, tests, changelog and the release archive name. Run both test scripts, inspect the staged paths and confirm that the archive contains no runtime files. After review, build from the exact tag with bash ops/package.sh in a Git checkout. Use GitHub Releases to distribute the archive and SHA256SUMS.
+
+## Release checks for 2.2.0
+
+Version 2.2.0 requires migration 005. Keep account checks on both the job and its export. Check suppressions again inside the debit transaction. Verify the review receipt with an excluded address and again after restoring it.

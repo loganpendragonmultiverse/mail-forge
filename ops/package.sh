@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(cat VERSION)
-test "$version" = "2.1.0"
+test "$version" = "2.2.0"
 if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
 mkdir -p dist
 archive="mail-forge-$version.tar.gz"

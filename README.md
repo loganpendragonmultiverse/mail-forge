@@ -1,6 +1,6 @@
 # Mail Forge
 
-Mail Forge helps newsletter operators and small teams review a permission-based email list before sending. See which rows count, remove duplicate addresses, inspect the reasons behind a result and export a clean working copy. Version 2.1.0 is the first self-hosted release.
+Mail Forge helps newsletter operators and small teams review a permission-based email list before sending. See which rows count, remove duplicate addresses, inspect the reasons behind a result and export a clean working copy. Version 2.2.0 adds import comparisons, persistent suppressions and per-row export review.
 
 ## Features
 

@@ -39,7 +39,7 @@ try:
             break
         except ConnectionRefusedError:
             time.sleep(.1)
-    assert health['version'] == '2.1.0' and not health['full_verification']
+    assert health['version'] == '2.2.0' and not health['full_verification']
     for route in ['/', '/free-tools/', '/pricing/', '/articles/', '/about/', '/changelog/', '/privacy/']:
         assert '<h1' in fetch(route), route
     fetch('/checkout/', {}, 404)
