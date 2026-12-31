@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const MF_ROOT = __DIR__ . '/..';
-const MF_VERSION = '2.1.0';
+const MF_VERSION = '2.2.0';
 require_once __DIR__.'/list_review.php';
 require_once __DIR__.'/audience.php';
 const MF_LEGAL_VERSION = '2026-08-25';
